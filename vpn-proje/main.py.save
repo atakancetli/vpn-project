@@ -1,0 +1,290 @@
+SERVER_PUBLIC_IP = "20.250.import os
+import qrcode
+import datetime
+import psutil
+import io
+import platform
+import base64
+import subprocess
+from flask import Flask, render_template, request, redirect, url_for, send_file, flash
+from flask_sqlalchemy import SQLAlchemy
+from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
+from werkzeug.security import generate_password_hash, check_password_hash
+from cryptography.hazmat.primitives.asymmetric import x25519
+from cryptography.hazmat.primitives import serialization
+
+app = Flask(__name__)
+
+# --- AYARLAR ---
+app.config['SECRET_KEY'] = 'cok-gizli-anahtar'
+CONFIG_DIR = "/vpn-config"
+STATIC_DIR = "static"
+app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{CONFIG_DIR}/vpn_database.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+SERVER_PUBLIC_IP = "51.103.211.56" 
+REAL_SERVER_PUB_KEY = "l24NjgAFi5u7Euq+S6sQrs371UkUiSoWFWxXRCES+m8="
+
+db = SQLAlchemy(app)
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
+
+if not os.path.exists(STATIC_DIR):
+    os.makedirs(STATIC_DIR)
+if not os.path.exists(CONFIG_DIR):
+    try:
+        os.makedirs(CONFIG_DIR)
+    except:
+        pass
+
+# --- MODELLER ---
+class Admin(UserMixin, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(100), unique=True)
+    password = db.Column(db.String(100))
+
+class VPNUser(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), nullable=False)
+    ip_address = db.Column(db.String(20), unique=True, nullable=False)
+    public_key = db.Column(db.String(100), nullable=False)
+    private_key = db.Column(db.String(100), nullable=False)
+    qr_path = db.Column(db.String(100), nullable=False)
+    config_content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+
+class SystemSetting(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(50), unique=True)
+    value = db.Column(db.String(200))
+
+@login_manager.user_loader
+def load_user(user_id):
+    return Admin.query.get(int(user_id))
+
+# --- YARDIMCI FONKSİYONLAR ---
+def format_bytes(size):
+    power = 2**10
+    n = 0
+    power_labels = {0 : '', 1: 'KB', 2: 'MB', 3: 'GB', 4: 'TB'}
+    while size > power:
+        size /= power
+        n += 1
+    return f"{size:.2f} {power_labels[n]}"
+
+def generate_keys_python():
+    private_key_obj = x25519.X25519PrivateKey.generate()
+    public_key_obj = private_key_obj.public_key()
+    priv_bytes = private_key_obj.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption()
+    )
+    pub_bytes = public_key_obj.public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw
+    )
+    return base64.b64encode(priv_bytes).decode('utf-8'), base64.b64encode(pub_bytes).decode('utf-8')
+
+def get_setting(key, default):
+    try:
+        setting = SystemSetting.query.filter_by(key=key).first()
+        return setting.value if setting else default
+    except:
+        return default
+
+def set_setting(key, value):
+    setting = SystemSetting.query.filter_by(key=key).first()
+    if setting:
+        setting.value = value
+    else:
+        new_setting = SystemSetting(key=key, value=value)
+        db.session.add(new_setting)
+    db.session.commit()
+
+def manage_wg_peer(public_key, allowed_ips, action='add'):
+    try:
+        if action == 'remove':
+            cmd = ["wg", "set", "wg0", "peer", public_key, "remove"]
+        else:
+            if not allowed_ips.endswith("/32"):
+                allowed_ips = f"{allowed_ips}/32"
+            cmd = ["wg", "set", "wg0", "peer", public_key, "allowed-ips", allowed_ips]
+        
+        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return True
+    except Exception as e:
+        print(f"WireGuard Error: {e}")
+        return False
+
+def restore_wg_peers():
+    try:
+        # Interface yoksa oluşturmayı dene (Basit kurulum)
+        subprocess.run(["ip", "link", "add", "dev", "wg0", "type", "wireguard"], stderr=subprocess.PIPE)
+        subprocess.run(["ip", "address", "add", "dev", "wg0", "10.13.13.1/24"], stderr=subprocess.PIPE)
+        subprocess.run(["ip", "link", "set", "up", "dev", "wg0"], stderr=subprocess.PIPE)
+        
+        users = VPNUser.query.all()
+        for user in users:
+            manage_wg_peer(user.public_key, user.ip_address, action='add')
+    except Exception as e:
+        print(f"Restore Error: {e}")
+
+# --- ROTALAR ---
+@app.before_request
+def setup_initial():
+    db.create_all()
+    if not Admin.query.first():
+        hashed_pw = generate_password_hash("admin123", method='scrypt')
+        db.session.add(Admin(username="admin", password=hashed_pw))
+        db.session.commit()
+    if not SystemSetting.query.filter_by(key="dns_server").first():
+        set_setting("dns_server", "1.1.1.1")
+
+with app.app_context():
+    db.create_all()
+    restore_wg_peers()
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form.get('username')
+        password = request.form.get('password')
+        user = Admin.query.filter_by(username=username).first()
+        if user and check_password_hash(user.password, password):
+            login_user(user)
+            return redirect(url_for('dashboard'))
+        flash('Hatalı giriş!', 'danger')
+    return render_template('login.html')
+
+@app.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for('login'))
+
+@app.route('/')
+@login_required
+def dashboard():
+    users = VPNUser.query.all()
+    try:
+        sys_stats = {'cpu': psutil.cpu_percent(), 'ram': psutil.virtual_memory().percent}
+    except:
+        sys_stats = {'cpu': 0, 'ram': 0}
+    
+    net_io = psutil.net_io_counters()
+    total_traffic = format_bytes(net_io.bytes_sent + net_io.bytes_recv)
+    
+    return render_template('index.html', 
+                           users=users, 
+                           sys=sys_stats, 
+                           total_users=len(users),
+                           total_traffic=total_traffic)
+
+@app.route('/server_status')
+@login_required
+def server_status():
+    uname = platform.uname()
+    boot_time = datetime.datetime.fromtimestamp(psutil.boot_time()).strftime("%Y-%m-%d %H:%M:%S")
+    cpu_freq = psutil.cpu_freq()
+    
+    cpu_info = {
+        'total_cores': psutil.cpu_count(logical=True),
+        'usage': psutil.cpu_percent(interval=1, percpu=True)
+    }
+    ram_info = {
+        'total': format_bytes(psutil.virtual_memory().total),
+        'percent': psutil.virtual_memory().percent,
+        'used': format_bytes(psutil.virtual_memory().used)
+    }
+    return render_template('server_status.html', 
+                           os_info=f"{uname.system} {uname.release}", 
+                           node_name=uname.node,
+                           boot_time=boot_time,
+                           cpu=cpu_info, 
+                           ram=ram_info)
+
+@app.route('/settings', methods=['GET', 'POST'])
+@login_required
+def settings():
+    if request.method == 'POST':
+        action = request.form.get('action')
+        if action == 'change_password':
+            current_pw = request.form.get('current_password')
+            new_pw = request.form.get('new_password')
+            if check_password_hash(current_user.password, current_pw):
+                current_user.password = generate_password_hash(new_pw, method='scrypt')
+                db.session.commit()
+                flash('Şifre güncellendi!', 'success')
+            else:
+                flash('Mevcut şifre yanlış!', 'danger')
+        elif action == 'update_dns':
+            new_dns = request.form.get('dns_server')
+            set_setting("dns_server", new_dns)
+            flash(f'DNS {new_dns} olarak güncellendi.', 'success')
+            
+    current_dns = get_setting("dns_server", "1.1.1.1")
+    return render_template('settings.html', dns_server=current_dns)
+
+@app.route('/add_user', methods=['POST'])
+@login_required
+def add_user():
+    username = request.form.get('username')
+    private_key, public_key = generate_keys_python()
+    
+    server_pub_key = REAL_SERVER_PUB_KEY
+    
+    last_user = VPNUser.query.order_by(VPNUser.id.desc()).first()
+    if last_user:
+        last_octet = int(last_user.ip_address.split('.')[-1])
+        new_ip = f"10.13.13.{last_octet + 1}"
+    else:
+        new_ip = "10.13.13.2"
+
+    dns_server = get_setting("dns_server", "1.1.1.1")
+    
+    config_text = f"""[Interface]
+PrivateKey = {private_key}
+Address = {new_ip}/32
+DNS = {dns_server}
+
+[Peer]
+PublicKey = {server_pub_key}
+Endpoint = {SERVER_PUBLIC_IP}:51820
+AllowedIPs = 0.0.0.0/0
+PersistentKeepalive = 25"""
+    
+    qr = qrcode.make(config_text)
+    qr_filename = f"{username}_{new_ip.split('.')[-1]}.png"
+    qr.save(os.path.join(STATIC_DIR, qr_filename))
+    
+    new_user = VPNUser(
+        username=username, ip_address=new_ip, public_key=public_key, 
+        private_key=private_key, qr_path=qr_filename, config_content=config_text
+    )
+    db.session.add(new_user)
+    db.session.commit()
+    
+    manage_wg_peer(public_key, new_ip, action='add')
+    return redirect(url_for('dashboard'))
+
+@app.route('/download/<int:id>')
+@login_required
+def download_config(id):
+    user = VPNUser.query.get_or_404(id)
+    return send_file(io.BytesIO(user.config_content.encode()), mimetype='text/plain', as_attachment=True, download_name=f"{user.username}.conf")
+
+@app.route('/delete_user/<int:id>')
+@login_required
+def delete_user(id):
+    user = VPNUser.query.get_or_404(id)
+    manage_wg_peer(user.public_key, user.ip_address, action='remove')
+    try: os.remove(os.path.join(STATIC_DIR, user.qr_path))
+    except: pass
+    db.session.delete(user)
+    db.session.commit()
+    return redirect(url_for('dashboard'))
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)

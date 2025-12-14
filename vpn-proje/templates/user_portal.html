@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="tr" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kullanıcı Paneli</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>body{background:#121212;font-family:'Inter',sans-serif;}.card-custom{background:#1e1e1e;border:1px solid rgba(255,255,255,0.05);border-radius:16px;}</style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark py-3 mb-5 border-bottom border-secondary">
+    <div class="container">
+        <a class="navbar-brand fw-bold">Kullanıcı Paneli</a>
+        <a href="/logout" class="btn btn-danger btn-sm">Çıkış</a>
+    </div>
+</nav>
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card card-custom p-5 text-center">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                  {% if messages %}{% for category, message in messages %}<div class="alert alert-{{ category }}">{{ message }}</div>{% endfor %}{% endif %}
+                {% endwith %}
+
+                <h2 class="fw-bold text-white mb-4">Merhaba, {{ user.username }}</h2>
+
+                {% if user.status == 'new' %}
+                    <div class="alert alert-secondary">
+                        <i class="fa-solid fa-triangle-exclamation fa-2x mb-3 d-block"></i>
+                        <h5>Henüz bir VPN bağlantınız yok.</h5>
+                        <p>Yöneticiye VPN erişim talebi göndermek için aşağıdaki butona basın.</p>
+                        <a href="/request_vpn" class="btn btn-primary btn-lg mt-2">VPN Talebi Oluştur</a>
+                    </div>
+
+                {% elif user.status == 'pending' %}
+                    <div class="alert alert-warning">
+                        <i class="fa-solid fa-clock fa-2x mb-3 d-block"></i>
+                        <h5>Talebiniz Alındı</h5>
+                        <p>Yönetici onayı bekleniyor. Onaylandığında bu sayfada QR kodunuz görünecektir.</p>
+                        <button class="btn btn-outline-light btn-sm mt-2" onclick="location.reload()">Sayfayı Yenile</button>
+                    </div>
+
+                {% elif user.status == 'active' %}
+                    <div class="row g-4 text-start">
+                        <div class="col-md-6 text-center border-end border-secondary">
+                            <h6 class="text-uppercase text-muted fw-bold small mb-3">Mobil Bağlantı</h6>
+                            <div class="bg-white p-2 rounded d-inline-block mb-3">
+                                <img src="{{ url_for('static', filename=user.qr_path) }}" class="img-fluid" style="max-width: 180px;">
+                            </div>
+                        </div>
+                        <div class="col-md-6 d-flex flex-column justify-content-center ps-md-4">
+                            <div class="mb-4">
+                                <h6 class="text-uppercase text-muted fw-bold small">Veri Kullanımı</h6>
+                                <h3 id="my-usage" class="text-success fw-bold">{{ usage }}</h3>
+                            </div>
+                            <a href="{{ url_for('download_config', id=user.id) }}" class="btn btn-primary btn-lg">Konfigürasyonu İndir</a>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // SADECE AKTİF KULLANICILAR İÇİN ÇALIŞIR
+    {% if user.status == 'active' %}
+    setInterval(function() {
+        fetch('/api/my_stats')
+        .then(response => response.json())
+        .then(data => {
+            if(data && data.usage_fmt) {
+                document.getElementById('my-usage').innerText = data.usage_fmt;
+            }
+        })
+        .catch(err => console.log('Veri hatası:', err));
+    }, 3000); // 3 saniyede bir güncelle
+    {% endif %}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="tr" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yönetim Paneli</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --bs-body-font-family: 'Inter', sans-serif; --primary-gradient: linear-gradient(45deg, #0d6efd, #0dcaf0); --success-gradient: linear-gradient(45deg, #198754, #20c997); }
+        body { background-color: #121212; }
+        .navbar { background: rgba(33, 37, 41, 0.8) !important; backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .stat-card { background: #1e1e1e; border: 1px solid rgba(255,255,255,0.05); border-radius: 16px; transition: all 0.3s ease; overflow: hidden; height: 100%; }
+        .stat-card:hover { transform: translateY(-5px); border-color: rgba(255,255,255,0.1); }
+        .stat-icon-box { width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+        .bg-grad-primary { background: var(--primary-gradient); color: white; }
+        .bg-grad-success { background: var(--success-gradient); color: white; }
+        .table-card { background: #1e1e1e; border-radius: 16px; border: 1px solid rgba(255,255,255,0.05); }
+        .data-badge { font-family: 'monospace'; font-weight: 600; background: rgba(13, 110, 253, 0.1); color: #0dcaf0; padding: 6px 12px; border-radius: 8px; }
+        .progress { background: rgba(255,255,255,0.1); border-radius: 10px; height: 8px; margin-top: 5px; }
+        .progress-bar { transition: width 0.6s ease; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark fixed-top py-3">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="#">
+            <i class="fa-brands fa-wireguard text-primary me-2 fa-lg"></i>VPN Yönetim
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"><span class="navbar-toggler-icon"></span></button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ms-auto gap-2">
+                <li class="nav-item"><a class="nav-link active" href="/"><i class="fa-solid fa-chart-pie me-1"></i>Genel Bakış</a></li>
+                <li class="nav-item"><a class="nav-link" href="/server_status"><i class="fa-solid fa-server me-1"></i>Sunucu</a></li>
+                <li class="nav-item"><a class="nav-link" href="/settings"><i class="fa-solid fa-sliders me-1"></i>Ayarlar</a></li>
+                <li class="nav-item"><a class="btn btn-danger btn-sm d-flex align-items-center ms-3" href="/logout"><i class="fa-solid fa-power-off me-1"></i>Çıkış</a></li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div class="container" style="margin-top: 100px;">
+    
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}{% for category, message in messages %}<div class="alert alert-{{ category }} alert-dismissible fade show">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endfor %}{% endif %}
+    {% endwith %}
+
+    <div class="row g-4 mb-5">
+        <div class="col-md-4">
+            <div class="stat-card p-4 d-flex align-items-center">
+                <div class="flex-grow-1">
+                    <h6 class="text-muted text-uppercase mb-2 fw-bold small">Toplam VPN Trafiği</h6>
+                    <h2 id="total-traffic" class="mb-0 fw-bold text-white">{{ total_traffic }}</h2>
+                </div>
+                <div class="stat-icon-box bg-grad-success ms-3"><i class="fa-solid fa-network-wired"></i></div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card p-4 d-flex align-items-center">
+                <div class="flex-grow-1">
+                    <h6 class="text-muted text-uppercase mb-2 fw-bold small">Aktif Kullanıcı</h6>
+                    <h2 id="active-count" class="mb-0 fw-bold text-white">{{ total_active_count }}</h2>
+                </div>
+                <div class="stat-icon-box bg-grad-primary ms-3"><i class="fa-solid fa-users"></i></div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card p-4">
+                <h6 class="text-muted text-uppercase mb-3 fw-bold small">Sunucu Yükü</h6>
+                
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-bold"><i class="fa-solid fa-microchip me-1"></i>CPU</span>
+                        <span id="cpu-val" class="text-primary fw-bold">%{{ sys.cpu }}</span>
+                    </div>
+                    <div class="progress">
+                        <div id="cpu-bar" class="progress-bar bg-primary" role="progressbar" style="width: {{ sys.cpu }}%"></div>
+                    </div>
+                </div>
+                
+                <div>
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-bold"><i class="fa-solid fa-memory me-1"></i>RAM</span>
+                        <span id="ram-val" class="text-info fw-bold">%{{ sys.ram }}</span>
+                    </div>
+                    <div class="progress">
+                        <div id="ram-bar" class="progress-bar bg-info" role="progressbar" style="width: {{ sys.ram }}%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if pending_users %}
+    <div id="pending-section" class="card border-warning mb-5" style="background: rgba(255, 193, 7, 0.05);">
+        <div class="card-header border-warning bg-transparent py-3">
+            <h5 class="text-warning fw-bold mb-0"><i class="fa-solid fa-bell fa-shake me-2"></i>Bekleyen Onay Talepleri</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-dark align-middle mb-0">
+                <thead><tr><th class="ps-4">Kullanıcı</th><th>Kayıt Tarihi</th><th>Durum</th><th class="text-end pe-4">İşlem</th></tr></thead>
+                <tbody>
+                    {% for user in pending_users %}
+                    <tr>
+                        <td class="ps-4 fw-bold">{{ user.username }}</td>
+                        <td class="text-muted small">{{ user.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                        <td><span class="badge bg-warning text-dark">Onay Bekliyor</span></td>
+                        <td class="text-end pe-4">
+                            <a href="/approve_user/{{ user.id }}" class="btn btn-success btn-sm me-2"><i class="fa-solid fa-check me-1"></i>Onayla</a>
+                            <a href="/reject_user/{{ user.id }}" class="btn btn-danger btn-sm" onclick="return confirm('Bu talebi reddetmek istediğine emin misin?')"><i class="fa-solid fa-xmark me-1"></i>Reddet</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="table-card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-list-ul me-2 text-primary"></i>Aktif Kullanıcı Listesi</h5>
+            <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addUserModal">
+                <i class="fa-solid fa-plus me-1"></i>Manuel Ekle
+            </button>
+        </div>
+        
+        <div class="table-responsive">
+            <table class="table table-dark align-middle mb-0">
+                <thead>
+                    <tr class="text-muted small text-uppercase">
+                        <th>Kullanıcı</th>
+                        <th>IP Adresi</th>
+                        <th>Veri Kullanımı</th>
+                        <th>Oluşturulma</th>
+                        <th class="text-end">İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in active_users|sort(attribute='usage_raw', reverse=True) %}
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="bg-dark rounded-circle p-2 me-3 border border-secondary"><i class="fa-solid fa-user text-muted"></i></div>
+                                <span class="fw-bold">{{ user.username }}</span>
+                            </div>
+                        </td>
+                        <td><span class="badge bg-dark border border-secondary text-secondary">{{ user.ip }}</span></td>
+                        <td><span id="usage-{{user.id}}" class="data-badge">{{ user.usage_fmt }}</span></td>
+                        <td class="text-muted small">{{ user.created_at.strftime('%d.%m.%Y') }}</td>
+                        <td class="text-end">
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-outline-info btn-sm" onclick="showQrModal('{{ user.username }}', '{{ url_for('static', filename=user.qr) }}')" title="QR Kod Göster">
+                                    <i class="fa-solid fa-qrcode"></i>
+                                </button>
+                                
+                                <a href="{{ url_for('download_config', id=user.id) }}" class="btn btn-outline-secondary btn-sm" title="İndir"><i class="fa-solid fa-download"></i></a>
+                                <a href="/reject_user/{{ user.id }}" class="btn btn-outline-danger btn-sm" onclick="return confirm('Bu kullanıcının VPN erişimini iptal etmek istiyor musun?')" title="Erişimi Kes / Sil"><i class="fa-solid fa-trash"></i></a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not active_users %}
+                    <tr><td colspan="5" class="text-center py-4 text-muted">Henüz aktif kullanıcı yok.</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addUserModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title">Hızlı Kullanıcı Ekle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="/add_user" method="POST">
+                <div class="modal-body">
+                    <p class="text-muted small mb-3">Kullanıcı direkt <b>Aktif</b> statüsünde oluşturulur.</p>
+                    <div class="mb-3">
+                        <label class="form-label text-muted small">Kullanıcı Adı</label>
+                        <input type="text" name="username" class="form-control bg-black text-white border-secondary" required placeholder="Örn: AdminOzel">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted small">Şifre</label>
+                        <input type="text" name="password" class="form-control bg-black text-white border-secondary" required placeholder="Örn: 123456">
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">Oluştur ve Aktif Et</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="qrModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content bg-white text-dark">
+            <div class="modal-header border-0 pb-0">
+                <h6 class="modal-title fw-bold" id="qrModalLabel">QR Kodu</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="modalQrImage" src="" class="img-fluid" style="max-width: 200px;">
+                <p class="text-muted small mt-2 mb-0">Mobil uygulamadan taratın.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // QR Modalını Açan Fonksiyon
+    function showQrModal(username, qrUrl) {
+        document.getElementById('qrModalLabel').innerText = username + " - QR Kodu";
+        document.getElementById('modalQrImage').src = qrUrl;
+        var myModal = new bootstrap.Modal(document.getElementById('qrModal'));
+        myModal.show();
+    }
+
+    // --- AKILLI GÜNCELLEME SİSTEMİ (AJAX) ---
+    setInterval(function() {
+        fetch('/api/stats')
+        .then(response => response.json())
+        .then(data => {
+            if(data) {
+                document.getElementById('total-traffic').innerText = data.total_traffic;
+                document.getElementById('active-count').innerText = data.active_count;
+                
+                document.getElementById('cpu-val').innerText = '%' + data.cpu;
+                document.getElementById('cpu-bar').style.width = data.cpu + '%';
+                
+                document.getElementById('ram-val').innerText = '%' + data.ram;
+                document.getElementById('ram-bar').style.width = data.ram + '%';
+                
+                if(data.users) {
+                    data.users.forEach(user => {
+                        let el = document.getElementById('usage-' + user.id);
+                        if(el) el.innerText = user.usage_fmt;
+                    });
+                }
+            }
+        })
+        .catch(err => console.log('Veri güncelleme hatası:', err));
+    }, 3000);
+</script>
+</body>
+</html>

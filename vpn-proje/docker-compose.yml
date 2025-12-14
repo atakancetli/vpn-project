@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  vpn_panel:
+    container_name: vpn_panel
+    build: .
+    image: vpn-panel-image
+    restart: always
+    privileged: true  # <--- 1. KRİTİK AYAR: Çekirdek erişim izni
+    ports:
+      - "5000:5000"
+      - "51820:51820/udp"
+    volumes:
+      - ./vpn-config:/vpn-config
+    sysctls:          # <--- 2. KRİTİK AYAR: IP Yönlendirme izni
+      - net.ipv4.ip_forward=1
+    cap_add:          # <--- 3. KRİTİK AYAR: Ağ yönetici yetkisi
+      - NET_ADMIN
+      - SYS_MODULE

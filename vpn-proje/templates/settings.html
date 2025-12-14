@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="tr" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Ayarları</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --bs-body-font-family: 'Inter', sans-serif; }
+        body { background-color: #121212; }
+        .navbar { background: rgba(33, 37, 41, 0.8) !important; backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .settings-card { background: #1e1e1e; border: 1px solid rgba(255,255,255,0.05); border-radius: 16px; height: 100%; }
+        .form-control-dark { background-color: #121212; border: 1px solid rgba(255,255,255,0.1); color: white; padding: 12px; border-radius: 10px; }
+        .form-control-dark:focus { background-color: #000; border-color: #0d6efd; box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25); color: white; }
+        .btn-custom { padding: 10px 20px; border-radius: 10px; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark fixed-top py-3">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="#"><i class="fa-brands fa-wireguard text-primary me-2 fa-lg"></i>VPN Panel</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"><span class="navbar-toggler-icon"></span></button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ms-auto gap-2">
+                <li class="nav-item"><a class="nav-link" href="/"><i class="fa-solid fa-chart-pie me-1"></i>Genel Bakış</a></li>
+                <li class="nav-item"><a class="nav-link" href="/server_status"><i class="fa-solid fa-server me-1"></i>Sunucu</a></li>
+                <li class="nav-item"><a class="nav-link active" href="/settings"><i class="fa-solid fa-sliders me-1"></i>Ayarlar</a></li>
+                <li class="nav-item"><a class="btn btn-danger btn-sm d-flex align-items-center ms-3" href="/logout"><i class="fa-solid fa-power-off me-1"></i>Çıkış</a></li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div class="container" style="margin-top: 100px;">
+    <div class="mb-4">
+        <h3 class="fw-bold mb-1">Ayarlar</h3>
+        <p class="text-muted">Güvenlik ve ağ yapılandırması</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show border-0 shadow-sm rounded-3 mb-4" role="alert">
+            <i class="fa-solid fa-circle-info me-2"></i>{{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="row g-4">
+        <div class="col-md-6">
+            <div class="settings-card p-4">
+                <div class="d-flex align-items-center mb-4">
+                    <div class="bg-danger bg-opacity-10 text-danger p-3 rounded-3 me-3">
+                        <i class="fa-solid fa-lock fa-xl"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-0">Yönetici Şifresi</h5>
+                        <small class="text-muted">Panel giriş şifresini güncelle</small>
+                    </div>
+                </div>
+
+                <form method="POST">
+                    <input type="hidden" name="action" value="change_password">
+                    <div class="mb-3">
+                        <label class="form-label text-muted small text-uppercase fw-bold">Mevcut Şifre</label>
+                        <input type="password" name="current_password" class="form-control form-control-dark" required>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label text-muted small text-uppercase fw-bold">Yeni Şifre</label>
+                        <input type="password" name="new_password" class="form-control form-control-dark" required>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-danger btn-custom">Şifreyi Güncelle</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="settings-card p-4">
+                <div class="d-flex align-items-center mb-4">
+                    <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-3 me-3">
+                        <i class="fa-solid fa-globe fa-xl"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-0">DNS Yapılandırması</h5>
+                        <small class="text-muted">VPN kullanıcıları için DNS sunucusu</small>
+                    </div>
+                </div>
+
+                <form method="POST">
+                    <input type="hidden" name="action" value="update_dns">
+                    <div class="mb-4">
+                        <label class="form-label text-muted small text-uppercase fw-bold">DNS Sunucusu</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-muted"><i class="fa-solid fa-server"></i></span>
+                            <input type="text" name="dns_server" class="form-control form-control-dark" value="{{ dns_server }}" required>
+                        </div>
+                        <div class="form-text text-muted mt-2">
+                            <small><i class="fa-solid fa-lightbulb me-1 text-warning"></i>Önerilenler: <code>1.1.1.1</code> (Cloudflare) veya <code>8.8.8.8</code> (Google)</small>
+                        </div>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-custom">Ayarları Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
